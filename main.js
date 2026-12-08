@@ -651,8 +651,8 @@ const QUESTION_BOX_LYRICS = [
   [146.1, "Question box"],
 ];
 const TRACKS = [
-  { name: 'Premonition', src: 'assets/music/premonition.mp3', lyrics: PREMONITION_LYRICS },
-  { name: 'Question box', src: 'assets/music/question-box.mp3', lyrics: QUESTION_BOX_LYRICS },
+  { name: 'Premonition', src: 'assets/music/premonition.mp3', lyrics: PREMONITION_LYRICS, start: 3.1, end: 140.3 },
+  { name: 'Question box', src: 'assets/music/question-box.mp3', lyrics: QUESTION_BOX_LYRICS, start: 3.2 },
   { name: 'Out of orbit', src: 'assets/music/out-of-orbit.mp3', lyrics: LYRICS, title: true },
   { name: 'Rationalization', src: '', lyrics: [] }
 ];
@@ -1036,7 +1036,7 @@ function initCD() {
     if (!url || i !== curTrack || song.src === url) return;
     const tm = song.currentTime, on = !song.paused; song.src = url; song.currentTime = tm; if (on) song.play().catch(() => { });
   });
-  useBlob(curTrack);
+  useBlob(curTrack); TRACKS.forEach((t, j) => t.src && trackSrc(j)); // 다른 트랙도 미리 받아 둠
 
   const renderLyrics = () => { // 현재 트랙 가사 다시 그리기
     lyr = TRACKS[curTrack].lyrics || [];
@@ -1057,8 +1057,13 @@ function initCD() {
     if (!TRACKS[i].src) return; // 음원이 아직 없는 트랙
     if (i === curTrack) { if (song.paused) song.play().catch(() => { }); return; }
     curTrack = i; markTrack(); buzz(15);
-    song.pause(); song.src = TRACKS[i].src; song.currentTime = 0;
-    renderLyrics(); song.play().catch(() => { }); useBlob(i);
+    song.pause(); renderLyrics();
+    trackSrc(i).then(url => { // 미리 받아 둔 파일로 바로 재생, 곡 앞의 무음(start초)은 건너뜀
+      if (i !== curTrack) return;
+      song.src = url || TRACKS[i].src;
+      const go = () => { song.currentTime = TRACKS[i].start || 0; song.play().catch(() => { }); };
+      if (song.readyState >= 1) go(); else song.addEventListener('loadedmetadata', go, { once: true });
+    });
     lvp.parentNode.setAttribute('aria-label', `${TRACKS[i].name} 가사`);
   };
   tli.forEach((li, i) => {
@@ -1083,6 +1088,7 @@ function initCD() {
     spd = lerp(spd, song.paused ? 0 : 200, song.paused ? .025 : .03); // 200°/s ≈ 33rpm, 멈출 땐 관성으로 천천히
     rot = (rot + spd * dt) % 360; imgs.forEach(i => { i.style.rotate = rot + 'deg'; });
     lyrShow(lyrAt(song.currentTime));
+    const end = TRACKS[curTrack].end; if (end && !song.paused && song.currentTime >= end) { song.pause(); onEnd(); } // 곡 끝의 잡음 구간은 재생 안 함
     requestAnimationFrame(loop);
   };
   if (new URLSearchParams(location.search).has('sync')) { // 싱크 맞추기: 재생 중 Enter를 칠 때마다 다음 줄 시작 시간 기록, 콘솔에 배열 출력
